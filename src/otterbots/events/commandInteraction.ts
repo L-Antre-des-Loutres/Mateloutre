@@ -22,6 +22,7 @@ import {
 } from "../../app/utils/screenshotHelper";
 import { PokedleReminderService } from "../../app/utils/pokedle/pokedleReminderCache";
 import { PapiService } from "../../app/utils/papi/papiService";
+import { handleMonthlyShinyButton, handleMonthlyShinyPreviewButton } from "../../app/utils/monthlyShiny/monthlyShinyButtons";
 import {
     buildGroupPage,
     getGroupMatches,
@@ -72,6 +73,9 @@ export async function otterBots_interactionCreate(client: Client): Promise<void>
                 await interaction.editReply("C'est noté ! Je t'enverrai un Message Privé dans 24 heures pour ton prochain Pokedle. 🕰️");
                 return;
             }
+
+            if (await handleMonthlyShinyButton(interaction)) return;
+            if (await handleMonthlyShinyPreviewButton(interaction)) return;
 
             const parsed = parseCustomId(interaction.customId);
             if (!parsed) return; // Not a screenshot moderation button

@@ -9,6 +9,8 @@ export interface PokemonData {
     artworkUrl?: string;
     tags?: string[];
     nationalDexNumber?: number;
+    /** PAPI identifier of the Pokémon (e.g. "pikachu"). */
+    symbol?: string;
 }
 
 export type ComparisonResult = "exact" | "partial" | "wrong" | "higher" | "lower";
