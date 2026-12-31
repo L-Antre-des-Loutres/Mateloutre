@@ -43,7 +43,12 @@ export class OtterPocketBase {
             // Désactivation du keep-alive pour Node 18 fetch
             OtterPocketBase.pb.beforeSend = function (reqUrl, options: Record<string, unknown>) {
                 options.headers = Object.assign({}, options.headers, { "Connection": "close" });
-                options.fetch = fetch; // Inject cross-fetch
+                // cross-fetch (node-fetch v2) cannot send Node's native FormData: it would post
+                // "[object FormData]" as text and PocketBase answers 400 "Unsupported Content-Type".
+                // File uploads keep Node's native fetch, everything else uses cross-fetch.
+                if (!(options.body instanceof FormData)) {
+                    options.fetch = fetch; // Inject cross-fetch
+                }
                 return { url: reqUrl, options };
             };
 

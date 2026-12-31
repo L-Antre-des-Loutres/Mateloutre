@@ -32,7 +32,7 @@ export class PapiService {
         const cached = this.diskCache.get('pokemonList');
         if (cached && !forceRefresh) {
             // Refresh older caches that predate the artworkUrl, tags and dex number fields
-            if (cached.length > 0 && 'artworkUrl' in cached[0] && 'tags' in cached[0] && 'nationalDexNumber' in cached[0]) {
+            if (cached.length > 0 && 'artworkUrl' in cached[0] && 'tags' in cached[0] && 'nationalDexNumber' in cached[0] && 'symbol' in cached[0]) {
                 return cached;
             }
         }
@@ -87,6 +87,7 @@ export class PapiService {
                             artworkUrl: mainImage ? mainImage.url : `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${details.id}.png`,
                             tags: details.tags,
                             nationalDexNumber: details.nationalDexNumber,
+                            symbol: details.symbol,
                         };
                     } catch (e) {
                         console.error(`Error fetching details for pokemon ${summary.id}:`, e);

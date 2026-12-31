@@ -38,6 +38,15 @@ import {OtterCache} from "../../otterbots/utils/ottercache/ottercache";
 import {POKEDLE_CONSTANTS} from "../utils/pokedle/constants";
 import {PokedleReminderService} from "../utils/pokedle/pokedleReminderCache";
 import {PokedleStatsService} from "../utils/pokedle/mateloutreDleStats";
+import {MonthlyShiny, MonthlyShinyService} from "../utils/monthlyShiny/monthlyShinyService";
+import {
+    buildAnnouncementEmbed,
+    buildConfirmedPreviewEmbed,
+    buildPreviewEmbed,
+    buildPreviewRow,
+} from "../utils/monthlyShiny/monthlyShinyEmbeds";
+import {deletePreview, getPreview, isAnnounced, markAnnounced, savePreview} from "../utils/monthlyShiny/monthlyShinyState";
+import {withFormsImage} from "../utils/monthlyShiny/monthlyShinyImage";
 
 const CACHE_FILE = path.join(__dirname, '../../../cache/pokekalos-latest-news.cache');
 
@@ -59,7 +68,117 @@ export const tasks = [
     { name: "Pokedle Reminders Check",   time: "*/15 * * * *", task: async () => processPokedleReminders(), period: "" },
     { name: "Pokedle Expiration Check",  time: "0 * * * *",    task: async () => PokedleStatsService.expireOldGames(6), period: "" },
     { name: "Pokedle Cache Weekly Clear", time: "0 0 * * 0",   task: async () => clearPokedleCache(),   period: "" },
+    // Hourly so a bot that was down on the 1st still starts the month as soon as it is back
+    { name: "Monthly Shiny Start",       time: "0 * * * *",    task: async () => announceMonthlyShiny(), period: "" },
+    { name: "Monthly Shiny Preview",     time: "0 * * * *",    task: async () => previewNextMonthlyShiny(), period: "" },
 ];
+
+/** Hour from which the monthly shiny is started on the 1st, and previews are sent. */
+const MONTHLY_SHINY_ANNOUNCE_HOUR = 8;
+
+/** How many days before the 1st the staff gets next month's shiny to reroll or confirm it. */
+const MONTHLY_SHINY_PREVIEW_DAYS = 3;
+
+/**
+ * Starts the month (confirming its Pokémon if the staff did not) and announces it once.
+ * `force` skips the 1st-of-the-month wait and re-sends the announcement (testing).
+ */
+export async function announceMonthlyShiny(now: Date = new Date(), force = false): Promise<void> {
+    try {
+        if (!force && now.getDate() === 1 && now.getHours() < MONTHLY_SHINY_ANNOUNCE_HOUR) return;
+
+        const channelId = process.env.SHINY_CHANNEL_ID;
+        if (!channelId) {
+            if (force) otterlogs.warn("Shiny du mois : SHINY_CHANNEL_ID absent, annonce impossible.");
+            return;
+        }
+
+        const current = await MonthlyShinyService.getCurrent(now);
+        if (!force && current && isAnnounced(current.record.id)) return;
+
+        // Check the channel before starting: a started month must get its announcement
+        const channel = await clientGatewayIntent.channels.fetch(channelId).catch(() => null);
+        if (!channel || !channel.isTextBased()) {
+            otterlogs.error(`Shiny du mois : salon ${channelId} introuvable.`);
+            return;
+        }
+
+        const shiny = await MonthlyShinyService.startCurrentMonth(now);
+        if (!shiny) return;
+
+        const media = await withFormsImage(shiny);
+        await (channel as TextChannel).send({ embeds: [buildAnnouncementEmbed(media.shiny)], files: media.files });
+        markAnnounced(shiny.record.id);
+        otterlogs.log(`✨ Shiny du mois annoncé : ${shiny.name}`);
+        await closeMonthlyShinyPreview(shiny);
+    } catch (error) {
+        otterlogs.error(`Erreur lors de l'annonce du shiny du mois : ${error}`);
+    }
+}
+
+/**
+ * A few days before the 1st, drafts next month's shiny in PocketBase (is_confirmed = false)
+ * and sends it to the moderation channel with Reroll / Confirmer buttons.
+ * `force` sends it now, even if it was already sent (testing).
+ */
+export async function previewNextMonthlyShiny(now: Date = new Date(), force = false): Promise<void> {
+    try {
+        const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+        const daysBeforeFirst = daysInMonth - now.getDate() + 1;
+        const inWindow = daysBeforeFirst <= MONTHLY_SHINY_PREVIEW_DAYS && now.getHours() >= MONTHLY_SHINY_ANNOUNCE_HOUR;
+        if (!force && !inWindow) return;
+
+        const channelId = process.env.MODERATION_CHANNEL_ID;
+        const channel = channelId ? await clientGatewayIntent.channels.fetch(channelId).catch(() => null) : null;
+        if (!channel || !channel.isTextBased()) {
+            otterlogs.error("Shiny du mois : salon de modération introuvable pour l'aperçu.");
+            return;
+        }
+
+        const draft = await MonthlyShinyService.getOrDraftNextMonth(now);
+        if (!draft) return;
+        if (!force && getPreview(draft.record.id)) return;
+
+        const media = await withFormsImage(draft);
+        const message = await (channel as TextChannel).send(draft.record.is_confirmed
+            ? { embeds: [buildConfirmedPreviewEmbed(media.shiny)], files: media.files }
+            : {
+                content: "Le shiny du mois prochain est à confirmer.",
+                embeds: [buildPreviewEmbed(media.shiny, 0)],
+                components: [buildPreviewRow(draft.record.id)],
+                files: media.files,
+            });
+        savePreview(draft.record.id, message.channelId, message.id);
+        otterlogs.log(`🔮 Aperçu du shiny du mois prochain envoyé : ${draft.name}`);
+    } catch (error) {
+        otterlogs.error(`Erreur lors de l'aperçu du shiny du mois prochain : ${error}`);
+    }
+}
+
+/** When the month starts, removes the buttons of a preview nobody confirmed. */
+async function closeMonthlyShinyPreview(shiny: MonthlyShiny): Promise<void> {
+    const preview = getPreview(shiny.record.id);
+    if (!preview) return;
+    deletePreview(shiny.record.id);
+
+    try {
+        const channel = await clientGatewayIntent.channels.fetch(preview.channelId).catch(() => null);
+        if (!channel || !channel.isTextBased()) return;
+        const message = await (channel as TextChannel).messages.fetch(preview.messageId);
+        // Already confirmed by a staff member: the preview shows it, leave it as is
+        if (message.components.length === 0) return;
+        const media = await withFormsImage(shiny);
+        await message.edit({
+            content: "",
+            embeds: [buildConfirmedPreviewEmbed(media.shiny)],
+            components: [],
+            files: media.files,
+            attachments: [],
+        });
+    } catch (error) {
+        otterlogs.warn(`Shiny du mois : impossible de mettre à jour l'aperçu : ${error}`);
+    }
+}
 
 export async function processPokedleReminders() {
     try {

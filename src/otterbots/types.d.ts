@@ -25,6 +25,7 @@ declare global {
             BOT_COLOR: string
             VERSION: string
             MODERATION_CHANNEL_ID: string
+            SHINY_CHANNEL_ID?: string
 
             ENABLE_DISCORD_SUCCESS: "true" | "false"
             ENABLE_DISCORD_LOGS: "true" | "false"
