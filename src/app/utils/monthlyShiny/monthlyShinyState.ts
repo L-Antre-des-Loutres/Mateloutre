@@ -3,12 +3,10 @@ import path from "path";
 import { otterlogs } from "../../../otterbots/utils/otterlogs";
 
 /**
- * What PocketBase does not hold: which month was already announced to the players,
- * and where each month's preview message is, to edit it on reroll and confirmation.
+ * What PocketBase does not hold: where each month's preview message is,
+ * to edit it on reroll and confirmation.
  */
 interface MonthlyShinyState {
-    /** monthly_shiny record id of the last month announced. */
-    announcedShinyId?: string;
     /** Preview message per monthly_shiny record id. */
     previews: Record<string, { channelId: string; messageId: string; rerolls: number }>;
 }
@@ -27,14 +25,6 @@ function read(): MonthlyShinyState {
 function write(state: MonthlyShinyState): void {
     fs.mkdirSync(path.dirname(STATE_FILE), { recursive: true });
     fs.writeFileSync(STATE_FILE, JSON.stringify(state, null, 2));
-}
-
-export function isAnnounced(shinyId: string): boolean {
-    return read().announcedShinyId === shinyId;
-}
-
-export function markAnnounced(shinyId: string): void {
-    write({ ...read(), announcedShinyId: shinyId });
 }
 
 export function getPreview(shinyId: string): { channelId: string; messageId: string; rerolls: number } | undefined {

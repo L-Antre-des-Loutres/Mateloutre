@@ -45,7 +45,7 @@ import {
     buildPreviewEmbed,
     buildPreviewRow,
 } from "../utils/monthlyShiny/monthlyShinyEmbeds";
-import {deletePreview, getPreview, isAnnounced, markAnnounced, savePreview} from "../utils/monthlyShiny/monthlyShinyState";
+import {deletePreview, getPreview, savePreview} from "../utils/monthlyShiny/monthlyShinyState";
 import {withFormsImage} from "../utils/monthlyShiny/monthlyShinyImage";
 
 const CACHE_FILE = path.join(__dirname, '../../../cache/pokekalos-latest-news.cache');
@@ -68,33 +68,32 @@ export const tasks = [
     { name: "Pokedle Reminders Check",   time: "*/15 * * * *", task: async () => processPokedleReminders(), period: "" },
     { name: "Pokedle Expiration Check",  time: "0 * * * *",    task: async () => PokedleStatsService.expireOldGames(6), period: "" },
     { name: "Pokedle Cache Weekly Clear", time: "0 0 * * 0",   task: async () => clearPokedleCache(),   period: "" },
-    // Hourly so a bot that was down on the 1st still starts the month as soon as it is back
+    // Hourly so a bot that was down at 8 on the 1st still announces the month later that day
     { name: "Monthly Shiny Start",       time: "0 * * * *",    task: async () => announceMonthlyShiny(), period: "" },
+    // A month announced early with /shiny-annonce does not go through the start: close the previous ones here
+    { name: "Monthly Shiny Close",       time: "5 0 * * *",    task: async () => MonthlyShinyService.closePreviousMonths(), period: "" },
     { name: "Monthly Shiny Preview",     time: "0 * * * *",    task: async () => previewNextMonthlyShiny(), period: "" },
 ];
 
-/** Hour from which the monthly shiny is started on the 1st, and previews are sent. */
-const MONTHLY_SHINY_ANNOUNCE_HOUR = 8;
+/** Hour from which the month is announced on the 1st, and the preview is sent. */
+const MONTHLY_SHINY_HOUR = 8;
 
 /** How many days before the 1st the staff gets next month's shiny to reroll or confirm it. */
 const MONTHLY_SHINY_PREVIEW_DAYS = 3;
 
 /**
- * Starts the month (confirming its Pokémon if the staff did not) and announces it once.
- * `force` skips the 1st-of-the-month wait and re-sends the announcement (testing).
+ * On the 1st, announces the month in SHINY_CHANNEL_ID unless the staff already did it with /shiny-annonce,
+ * in any channel. After the 1st, only the command announces.
  */
-export async function announceMonthlyShiny(now: Date = new Date(), force = false): Promise<void> {
+export async function announceMonthlyShiny(now: Date = new Date()): Promise<void> {
     try {
-        if (!force && now.getDate() === 1 && now.getHours() < MONTHLY_SHINY_ANNOUNCE_HOUR) return;
+        if (now.getDate() !== 1 || now.getHours() < MONTHLY_SHINY_HOUR) return;
 
         const channelId = process.env.SHINY_CHANNEL_ID;
-        if (!channelId) {
-            if (force) otterlogs.warn("Shiny du mois : SHINY_CHANNEL_ID absent, annonce impossible.");
-            return;
-        }
+        if (!channelId) return;
 
         const current = await MonthlyShinyService.getCurrent(now);
-        if (!force && current && isAnnounced(current.record.id)) return;
+        if (current?.record.is_announced) return;
 
         // Check the channel before starting: a started month must get its announcement
         const channel = await clientGatewayIntent.channels.fetch(channelId).catch(() => null);
@@ -103,17 +102,39 @@ export async function announceMonthlyShiny(now: Date = new Date(), force = false
             return;
         }
 
-        const shiny = await MonthlyShinyService.startCurrentMonth(now);
-        if (!shiny) return;
-
-        const media = await withFormsImage(shiny);
-        await (channel as TextChannel).send({ embeds: [buildAnnouncementEmbed(media.shiny)], files: media.files });
-        markAnnounced(shiny.record.id);
-        otterlogs.log(`✨ Shiny du mois annoncé : ${shiny.name}`);
-        await closeMonthlyShinyPreview(shiny);
+        await publishMonthlyShiny(channel as TextChannel, "current", now);
     } catch (error) {
         otterlogs.error(`Erreur lors de l'annonce du shiny du mois : ${error}`);
     }
+}
+
+/**
+ * Announces the current or next month's shiny right now, drawing it if needed.
+ * Returns undefined when no Pokémon could be drawn.
+ */
+export async function publishMonthlyShiny(
+    channel: TextChannel,
+    target: "current" | "next",
+    now: Date = new Date(),
+): Promise<MonthlyShiny | undefined> {
+    const early = target === "next";
+    const shiny = early
+        ? await MonthlyShinyService.confirmNextMonth(now)
+        : await MonthlyShinyService.startCurrentMonth(now);
+    if (!shiny) return undefined;
+
+    const media = await withFormsImage(shiny);
+    // Marked before sending: if PocketBase is down, better no message than the same one every hour
+    await MonthlyShinyService.setAnnounced(shiny.record.id, true);
+    try {
+        await channel.send({ embeds: [buildAnnouncementEmbed(media.shiny, early)], files: media.files });
+    } catch (error) {
+        await MonthlyShinyService.setAnnounced(shiny.record.id, shiny.record.is_announced);
+        throw error;
+    }
+    otterlogs.log(`✨ Shiny du mois annoncé : ${shiny.name}`);
+    await closeMonthlyShinyPreview(shiny);
+    return shiny;
 }
 
 /**
@@ -125,7 +146,7 @@ export async function previewNextMonthlyShiny(now: Date = new Date(), force = fa
     try {
         const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
         const daysBeforeFirst = daysInMonth - now.getDate() + 1;
-        const inWindow = daysBeforeFirst <= MONTHLY_SHINY_PREVIEW_DAYS && now.getHours() >= MONTHLY_SHINY_ANNOUNCE_HOUR;
+        const inWindow = daysBeforeFirst <= MONTHLY_SHINY_PREVIEW_DAYS && now.getHours() >= MONTHLY_SHINY_HOUR;
         if (!force && !inWindow) return;
 
         const channelId = process.env.MODERATION_CHANNEL_ID;
@@ -137,7 +158,7 @@ export async function previewNextMonthlyShiny(now: Date = new Date(), force = fa
 
         const draft = await MonthlyShinyService.getOrDraftNextMonth(now);
         if (!draft) return;
-        if (!force && getPreview(draft.record.id)) return;
+        if (!force && (getPreview(draft.record.id) || draft.record.is_announced)) return;
 
         const media = await withFormsImage(draft);
         const message = await (channel as TextChannel).send(draft.record.is_confirmed
@@ -155,7 +176,7 @@ export async function previewNextMonthlyShiny(now: Date = new Date(), force = fa
     }
 }
 
-/** When the month starts, removes the buttons of a preview nobody confirmed. */
+/** Once the month is announced, removes the buttons of a preview nobody confirmed. */
 async function closeMonthlyShinyPreview(shiny: MonthlyShiny): Promise<void> {
     const preview = getPreview(shiny.record.id);
     if (!preview) return;
@@ -170,7 +191,7 @@ async function closeMonthlyShinyPreview(shiny: MonthlyShiny): Promise<void> {
         const media = await withFormsImage(shiny);
         await message.edit({
             content: "",
-            embeds: [buildConfirmedPreviewEmbed(media.shiny)],
+            embeds: [buildConfirmedPreviewEmbed(media.shiny).setDescription("Annoncé aux joueurs.")],
             components: [],
             files: media.files,
             attachments: [],

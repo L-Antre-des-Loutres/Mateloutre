@@ -25,6 +25,8 @@ export interface MonthlyShinyRecord {
     is_finished: boolean;
     /** False while the staff can still reroll it (preview before the 1st). */
     is_confirmed: boolean;
+    /** True once announced to the players, by /shiny-annonce or automatically on the 1st. */
+    is_announced: boolean;
     created: string;
     updated: string;
 }
@@ -154,6 +156,7 @@ export class MonthlyShinyService {
                 month: toPocketBaseDate(nextMonth),
                 is_finished: false,
                 is_confirmed: false,
+                is_announced: false,
             }, opts),
         );
         otterlogs.log(`🔮 Shiny du mois prochain présélectionné : ${symbol}`);
@@ -193,6 +196,14 @@ export class MonthlyShinyService {
         return this.resolve(record);
     }
 
+    /** Next month's shiny, confirmed so it can be announced early. The current month keeps running. */
+    static async confirmNextMonth(now: Date = new Date()): Promise<MonthlyShiny | undefined> {
+        const draft = await this.getOrDraftNextMonth(now);
+        if (!draft || draft.record.is_confirmed) return draft;
+        // Undefined if a staff member confirmed it in the meantime: read it again
+        return (await this.confirm(draft.record.id)) ?? this.getShinyById(draft.record.id);
+    }
+
     /**
      * Starts the month containing `now`: uses its record (drawing one if there is none),
      * confirms it if the staff did not, and closes the previous months.
@@ -214,7 +225,7 @@ export class MonthlyShinyService {
             if (!symbol) return undefined;
             record = await withSuperuserRetry(() =>
                 col.create<MonthlyShinyRecord>({
-                    pokemon_symbol: symbol, month: monthStart, is_finished: false, is_confirmed: true,
+                    pokemon_symbol: symbol, month: monthStart, is_finished: false, is_confirmed: true, is_announced: false,
                 }, opts),
             );
         } else if (!record.is_confirmed) {
@@ -222,16 +233,27 @@ export class MonthlyShinyService {
             record = await withSuperuserRetry(() => col.update<MonthlyShinyRecord>(id, { is_confirmed: true }, opts));
         }
 
-        // Close the previous months still open
+        await this.closePreviousMonths(now);
+
+        otterlogs.log(`✨ Shiny du mois lancé : ${record.pokemon_symbol}`);
+        return this.resolve(record);
+    }
+
+    static async setAnnounced(shinyId: string, announced: boolean): Promise<void> {
+        const col = await collection(MONTHLY_SHINY_COLLECTION);
+        await withSuperuserRetry(() => col.update(shinyId, { is_announced: announced }, opts));
+    }
+
+    /** Marks the months before the one containing `now` as finished. */
+    static async closePreviousMonths(now: Date = new Date()): Promise<void> {
+        const col = await collection(MONTHLY_SHINY_COLLECTION);
+        const monthStart = toPocketBaseDate(getMonthStart(now));
         const open = await withSuperuserRetry(() =>
             col.getFullList<MonthlyShinyRecord>({ filter: `is_finished = false && month < ${q(monthStart)}`, ...opts }),
         );
         for (const r of open) {
             await withSuperuserRetry(() => col.update(r.id, { is_finished: true }, opts));
         }
-
-        otterlogs.log(`✨ Shiny du mois lancé : ${record.pokemon_symbol}`);
-        return this.resolve(record);
     }
 
     private static async getUserStats(shinyId: string, pbUserId: string): Promise<MonthlyShinyStatsRecord[]> {

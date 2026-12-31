@@ -1,5 +1,5 @@
 import {Otterbots} from "./otterbots";
-import {announceMonthlyShiny, previewNextMonthlyShiny, scrapeNews} from "./app/config/task";
+import {previewNextMonthlyShiny, scrapeNews} from "./app/config/task";
 
 // Get bot instance
 const bot = new Otterbots();
@@ -15,9 +15,8 @@ bot.initTask()
 bot.getClient().on('clientReady', async () => {
     await scrapeNews();
 
-    // Dev only: send the monthly shiny announcement and next month's preview on every start, to test them
+    // Dev only: send next month's preview on every start, to test it
     if (process.env.NODE_ENV === "dev") {
-        await announceMonthlyShiny(new Date(), true);
         await previewNextMonthlyShiny(new Date(), true);
     }
 });

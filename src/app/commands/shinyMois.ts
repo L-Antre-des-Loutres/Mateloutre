@@ -18,7 +18,7 @@ import { ofMonth } from "../utils/monthlyShiny/monthlyShinyLogic";
 import { withFormsImage } from "../utils/monthlyShiny/monthlyShinyImage";
 
 const STRINGS = {
-    noShiny: "Le shiny du mois n'a pas encore été tiré. Il tombe le 1er à 8h.",
+    noShiny: "Il n'y a pas de shiny à chasser pour l'instant.",
     guildOnly: "Cette commande s'utilise sur le serveur, pas en message privé.",
     notImage: "Le fichier fourni n'est pas une image.",
     noModChannel: "Le salon de modération est introuvable. Contacte un administrateur.",

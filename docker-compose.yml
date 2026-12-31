@@ -7,6 +7,9 @@ services:
       - "9502:3000"
     env_file:
       - .env
+    environment:
+      # Scheduled tasks (Pokedle, monthly shiny...) follow this clock
+      TZ: Europe/Paris
     volumes:
       - ./channels.json:/app/channels.json
       - ./otterlyApiRoutes.json:/app/otterlyApiRoutes.json
