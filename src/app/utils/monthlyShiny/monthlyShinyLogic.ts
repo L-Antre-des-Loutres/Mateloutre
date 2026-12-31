@@ -30,6 +30,12 @@ export function formatMonth(month: string | Date): string {
     return date.toLocaleDateString("fr-FR", { month: "long", year: "numeric", timeZone: "UTC" });
 }
 
+/** Month with its preposition: "de novembre 2026", "d'avril 2027". */
+export function ofMonth(month: string): string {
+    const label = formatMonth(month);
+    return /^[ao]/.test(label) ? `d'${label}` : `de ${label}`;
+}
+
 /**
  * Keeps one entry per national dex number (alternate forms share it),
  * drops Pokémon without a dex number or symbol, and the excluded tags.

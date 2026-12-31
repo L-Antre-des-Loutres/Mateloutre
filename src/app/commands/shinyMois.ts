@@ -14,19 +14,19 @@ import { otterlogs } from "../../otterbots/utils/otterlogs";
 import { compressScreenshot } from "../utils/monthlyShiny/screenshotCompression";
 import { MonthlyShinyService } from "../utils/monthlyShiny/monthlyShinyService";
 import { buildShinyCustomId, buildStatusEmbed, SHINY_COLOR } from "../utils/monthlyShiny/monthlyShinyEmbeds";
-import { formatMonth } from "../utils/monthlyShiny/monthlyShinyLogic";
+import { ofMonth } from "../utils/monthlyShiny/monthlyShinyLogic";
 import { withFormsImage } from "../utils/monthlyShiny/monthlyShinyImage";
 
 const STRINGS = {
-    noShiny: "🦦 Le shiny du mois n'a pas encore été tiré. Rendez-vous le 1er du mois à 8h !",
+    noShiny: "Le shiny du mois n'a pas encore été tiré. Il tombe le 1er à 8h.",
     guildOnly: "Cette commande s'utilise sur le serveur, pas en message privé.",
     notImage: "Le fichier fourni n'est pas une image.",
     noModChannel: "Le salon de modération est introuvable. Contacte un administrateur.",
-    noUser: "🦦 Impossible de retrouver ton profil. Réessaie plus tard !",
-    alreadyValidated: "✅ Ta chasse du mois est déjà validée, bravo !",
-    alreadyPending: "⏳ Tu as déjà une capture en attente de validation. Patience !",
+    noUser: "Impossible de retrouver ton profil. Réessaie plus tard.",
+    alreadyValidated: "Ton shiny du mois est déjà validé.",
+    alreadyPending: "Tu as déjà envoyé une capture, un modérateur doit encore la vérifier.",
     success: (name: string) =>
-        `✨ Ta capture de **${name}** chromatique a été envoyée ! Un modérateur va la vérifier. ⏳`,
+        `Capture de ${name} envoyée, un modérateur va la vérifier.`,
 } as const;
 
 function extensionOf(contentType: string | null): string {
@@ -130,7 +130,7 @@ export default {
 
             const embed = new EmbedBuilder()
                 .setAuthor({ name: interaction.user.tag, iconURL: interaction.user.displayAvatarURL() })
-                .setTitle(`✨ Shiny du mois de ${formatMonth(shiny.record.month)} à valider : ${shiny.name}`)
+                .setTitle(`Shiny du mois ${ofMonth(shiny.record.month)} à valider : ${shiny.name}`)
                 .addFields({ name: "Joueur", value: `<@${interaction.user.id}>`, inline: true })
                 .setImage(`attachment://${fileName}`)
                 .setColor(SHINY_COLOR)

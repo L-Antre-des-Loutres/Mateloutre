@@ -7,7 +7,7 @@ import {
 } from "discord.js";
 import { otterlogs } from "../../../otterbots/utils/otterlogs";
 import { REFUSED_COLOR, REFUSED_EMOJI, VALIDATED_COLOR, VALIDATED_EMOJI } from "../screenshotHelper";
-import { formatMonth } from "./monthlyShinyLogic";
+import { ofMonth } from "./monthlyShinyLogic";
 import { MonthlyShiny, MonthlyShinyService } from "./monthlyShinyService";
 import {
     buildConfirmedPreviewEmbed,
@@ -42,8 +42,8 @@ export async function handleMonthlyShinyButton(interaction: ButtonInteraction): 
 
             const player = await interaction.client.users.fetch(parsed.discordId).catch(() => null);
             await player?.send(
-                `${REFUSED_EMOJI} Ta capture pour le shiny du mois n'a pas été validée. ` +
-                "Tu peux en renvoyer une avec `/shiny-mois valider` !",
+                "Ta capture pour le shiny du mois a été refusée. " +
+                "Tu peux en renvoyer une avec `/shiny-mois valider`.",
             ).catch(() => otterlogs.warn(`Shiny du mois : DM impossible pour ${parsed.discordId}`));
 
             await interaction.editReply("Capture refusée, le joueur a été prévenu.");
@@ -66,7 +66,7 @@ export async function handleMonthlyShinyButton(interaction: ButtonInteraction): 
         const shiny = await MonthlyShinyService.getShinyById(result.shinyId);
         if (shiny) await announceValidation(interaction, shiny, parsed.discordId, result.rank);
 
-        await interaction.editReply("Shiny validé et annoncé !");
+        await interaction.editReply("Shiny validé.");
         otterlogs.log(`Shiny du mois : capture de ${parsed.discordId} validée par ${interaction.user.tag} (rang ${result.rank})`);
     } catch (error) {
         otterlogs.error(`Shiny du mois : erreur sur le bouton de modération : ${error}`);
@@ -95,10 +95,10 @@ async function announceValidation(
     const media = await withFormsImage(shiny);
     shiny = media.shiny;
 
-    const rankText = rank === 1 ? "🥇 Premier chasseur du mois !" : `${rank}ᵉ chasseur du mois.`;
+    const rankText = rank === 1 ? "C'est le premier du mois !" : `C'est le ${rank}e du mois.`;
     const embed = new EmbedBuilder()
-        .setTitle(`🎉 ${shiny.name} chromatique capturé !`)
-        .setDescription(`<@${discordId}> a capturé le shiny du mois de ${formatMonth(shiny.record.month)} !\n${rankText}`)
+        .setTitle(`${shiny.name} shiny capturé`)
+        .setDescription(`<@${discordId}> a eu le shiny du mois ${ofMonth(shiny.record.month)}. ${rankText}`)
         .setColor(SHINY_COLOR);
     if (shiny.artworkUrl) embed.setThumbnail(shiny.artworkUrl);
 

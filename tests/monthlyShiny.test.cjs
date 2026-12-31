@@ -5,6 +5,7 @@ const {
     getNextMonthStart,
     toPocketBaseDate,
     formatMonth,
+    ofMonth,
     getEligiblePokemon,
     pickMonthlyShiny,
     getShinyArtworkUrl,
@@ -19,6 +20,8 @@ test('month boundaries follow the local calendar and use the PocketBase date for
     assert.equal(toPocketBaseDate(getMonthStart(new Date(2026, 10, 30, 23, 59))), '2026-11-01 00:00:00.000Z');
     assert.equal(toPocketBaseDate(getNextMonthStart(new Date(2026, 11, 15))), '2027-01-01 00:00:00.000Z');
     assert.equal(formatMonth('2026-11-01 00:00:00.000Z'), 'novembre 2026');
+    assert.equal(ofMonth('2026-11-01 00:00:00.000Z'), 'de novembre 2026');
+    assert.equal(ofMonth('2027-04-01 00:00:00.000Z'), "d'avril 2027");
 });
 
 test('eligible pool drops legendaries, mythicals, missing dex or symbol and duplicate forms', () => {

@@ -143,7 +143,7 @@ export async function previewNextMonthlyShiny(now: Date = new Date(), force = fa
         const message = await (channel as TextChannel).send(draft.record.is_confirmed
             ? { embeds: [buildConfirmedPreviewEmbed(media.shiny)], files: media.files }
             : {
-                content: "🔮 Le shiny du mois prochain est prêt !",
+                content: "Le shiny du mois prochain est à confirmer.",
                 embeds: [buildPreviewEmbed(media.shiny, 0)],
                 components: [buildPreviewRow(draft.record.id)],
                 files: media.files,

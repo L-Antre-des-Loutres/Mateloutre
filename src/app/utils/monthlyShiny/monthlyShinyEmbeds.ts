@@ -1,5 +1,5 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ColorResolvable, EmbedBuilder } from "discord.js";
-import { formatMonth } from "./monthlyShinyLogic";
+import { ofMonth } from "./monthlyShinyLogic";
 import { MonthlyShiny, MonthlyShinyStatus } from "./monthlyShinyService";
 
 export const SHINY_VALIDATE_PREFIX = "shiny_ok";
@@ -8,10 +8,10 @@ const SEP = ":";
 
 export const SHINY_COLOR = 0xF1C40F;
 
-/** "Toutes ses formes comptent : Zorua, Zorua de Hisui" when the species has regional forms. */
+/** "Formes acceptées : Zorua, Zorua de Hisui." when the species has regional forms. */
 export function formsLine(shiny: MonthlyShiny): string {
     if (shiny.forms.length < 2) return "";
-    return `Toutes ses formes comptent : ${shiny.forms.map(f => `**${f.name}**`).join(", ")}.`;
+    return `Formes acceptées : ${shiny.forms.map(f => f.name).join(", ")}.`;
 }
 
 function withFormsLine(text: string, shiny: MonthlyShiny): string {
@@ -41,33 +41,31 @@ export function parseShinyCustomId(
 
 export function buildAnnouncementEmbed(shiny: MonthlyShiny): EmbedBuilder {
     const embed = new EmbedBuilder()
-        .setTitle(`✨ Shiny du mois de ${formatMonth(shiny.record.month)} : ${shiny.name} !`)
+        .setTitle(`Shiny du mois ${ofMonth(shiny.record.month)} : ${shiny.name}`)
         .setDescription(withFormsLine(
-            `Ce mois-ci, la chasse est ouverte sur **${shiny.name}** chromatique !\n\n` +
-            `Capture-le dans le jeu Pokémon de ton choix, puis envoie une capture d'écran avec ` +
-            "`/shiny-mois valider` pour faire valider ta chasse par l'équipe. Bonne chance ! 🍀",
+            `Ce mois-ci, on chasse **${shiny.name}** en shiny, sur le jeu Pokémon que tu veux.\n\n` +
+            "Quand tu l'as, envoie ta capture d'écran avec `/shiny-mois valider`. Tu as jusqu'à la fin du mois.",
             shiny,
         ))
-        .setColor(SHINY_COLOR)
-        .setFooter({ text: "Fin de la chasse le dernier jour du mois" });
+        .setColor(SHINY_COLOR);
     if (shiny.artworkUrl) embed.setImage(shiny.artworkUrl);
     return embed;
 }
 
 export function buildStatusEmbed(shiny: MonthlyShiny, status: MonthlyShinyStatus): EmbedBuilder {
     const mine = {
-        validated: "✅ Tu as déjà validé ce shiny, bravo !",
-        pending: "⏳ Ta capture attend la validation d'un modérateur.",
-        none: "🔍 Pas encore trouvé. Bonne chasse !",
+        validated: "Ton shiny est validé.",
+        pending: "Capture envoyée, un modérateur doit encore la vérifier.",
+        none: "Tu n'as rien envoyé pour l'instant.",
     }[status.mine];
 
     const embed = new EmbedBuilder()
-        .setTitle(`✨ Shiny du mois de ${formatMonth(shiny.record.month)} : ${shiny.name}`)
+        .setTitle(`Shiny du mois ${ofMonth(shiny.record.month)} : ${shiny.name}`)
         .setColor(botColor())
         .addFields(
             { name: "Ta chasse", value: mine },
             {
-                name: "Chasseurs validés",
+                name: "Joueurs validés",
                 value: status.validatedCount === 0 ? "Personne pour l'instant" : `${status.validatedCount}`,
                 inline: true,
             },
@@ -104,25 +102,21 @@ export function buildPreviewRow(shinyId: string): ActionRowBuilder<ButtonBuilder
         new ButtonBuilder()
             .setCustomId(buildPreviewCustomId("reroll", shinyId))
             .setLabel("Reroll")
-            .setEmoji("🎲")
             .setStyle(ButtonStyle.Secondary),
         new ButtonBuilder()
             .setCustomId(buildPreviewCustomId("confirm", shinyId))
             .setLabel("Confirmer")
-            .setEmoji("✅")
             .setStyle(ButtonStyle.Success),
     );
 }
 
 /** Preview of a month still open to rerolls. */
 export function buildPreviewEmbed(shiny: MonthlyShiny, rerolls: number, lastRerollBy?: string): EmbedBuilder {
-    const monthLabel = formatMonth(shiny.record.month);
     const embed = new EmbedBuilder()
-        .setTitle(`🔮 Aperçu du shiny de ${monthLabel} : ${shiny.name}`)
+        .setTitle(`Shiny ${ofMonth(shiny.record.month)} : ${shiny.name} ?`)
         .setDescription(withFormsLine(
-            `Voici le Pokémon prévu pour la chasse de ${monthLabel}. Il sera annoncé le 1er du mois à 8h.\n` +
-            "Il ne vous plaît pas ? **Reroll** pour en tirer un autre, ou **Confirmer** pour le garder.\n" +
-            "Sans confirmation, il sera confirmé automatiquement le 1er.",
+            "Annonce le 1er à 8h. Vous pouvez en tirer un autre avec Reroll d'ici là. " +
+            "Si personne ne confirme, c'est celui-ci qui part.",
             shiny,
         ))
         .setColor(SHINY_COLOR)
@@ -135,11 +129,11 @@ export function buildPreviewEmbed(shiny: MonthlyShiny, rerolls: number, lastRero
 /** Preview once the Pokémon is accepted: by a staff member, or automatically on the 1st. */
 export function buildConfirmedPreviewEmbed(shiny: MonthlyShiny, confirmedBy?: string): EmbedBuilder {
     const embed = new EmbedBuilder()
-        .setTitle(`✅ Shiny de ${formatMonth(shiny.record.month)} confirmé : ${shiny.name}`)
+        .setTitle(`Shiny ${ofMonth(shiny.record.month)} confirmé : ${shiny.name}`)
         .setDescription(
             confirmedBy
-                ? `Confirmé par <@${confirmedBy}>. Il sera annoncé aux joueurs le 1er du mois à 8h.`
-                : "Confirmé automatiquement au lancement du mois.",
+                ? `Confirmé par <@${confirmedBy}>. Annonce le 1er à 8h.`
+                : "Confirmé automatiquement.",
         )
         .setColor(0x57F287);
     if (shiny.artworkUrl) embed.setThumbnail(shiny.artworkUrl);
